@@ -4,6 +4,7 @@ import { LEVELS, UNKNOWN, level } from './risk';
 import type { Plan, PlanRequest, Risk, Route } from './types';
 
 const pad = (n: number) => String(n).padStart(2, '0');
+const HERE_KEY = 'hereApiKey';
 
 // datetime-local takes local wall time, so shift by the offset before toISOString.
 function defaultDepart() {
@@ -81,12 +82,15 @@ export default function App() {
       load_lb: Number(form.get('load')),
       interval_mi: Number(form.get('interval')),
     };
+    const hereKey = String(form.get('hereKey')).trim();
+    if (hereKey) localStorage.setItem(HERE_KEY, hereKey);
+    else localStorage.removeItem(HERE_KEY);
     setLoading(true);
     setError('');
     try {
       const res = await fetch('/api/plan', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(hereKey ? { 'X-Here-Api-Key': hereKey } : {}) },
         body: JSON.stringify(request),
       });
       const body = await res.json().catch(() => null);
@@ -132,6 +136,17 @@ export default function App() {
               <option value="25">Every 25 mi</option>
               <option value="50">Every 50 mi</option>
             </select>
+          </label>
+          <label>
+            HERE API key (optional)
+            <input
+              name="hereKey"
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="Free truck routing without one"
+              defaultValue={localStorage.getItem(HERE_KEY) ?? ''}
+            />
           </label>
           <button type="submit" disabled={loading}>
             {loading ? 'Planning routes…' : 'Plan routes'}

@@ -1,0 +1,17 @@
+app = "truck-weather-router"
+primary_region = "iad"
+
+[env]
+  ALLOWED_HOSTS = "truck-weather-router.fly.dev"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  # One machine stays up so reviewers never wait for a cold start.
+  min_machines_running = 1
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

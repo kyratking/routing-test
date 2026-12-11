@@ -229,7 +229,7 @@ def plan(routes, depart, load_lb, interval_mi, fetch_weather):
         warnings.append(f"No forecast for part of {len(unknown)} route(s) (beyond the forecast range or missing data).")
     if any(r["profile"] == "car" for r in routes):
         warnings.append("This trip is longer than the free truck router allows, so its routes use a car profile "
-                        "and may include roads closed to trucks. Set HERE_API_KEY for truck routing.")
+                        "and may include roads closed to trucks. Enter a HERE API key for truck routing.")
     if len(routes) < 3:
         warnings.append(f"The router returned only {len(routes)} route(s).")
 

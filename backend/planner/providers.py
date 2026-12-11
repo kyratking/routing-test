@@ -8,7 +8,6 @@ from urllib.error import HTTPError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
-from django.conf import settings
 from django.core.cache import cache
 
 from .core import H, decode_flexpolyline, decode_polyline
@@ -27,8 +26,8 @@ class ProviderError(Exception):
     pass
 
 
-class PlaceNotFound(Exception):
-    pass
+class BadInput(Exception):
+    """The request names a place or a key the providers reject; the user can fix it."""
 
 
 def _boundary(fn):
@@ -59,20 +58,20 @@ def geocode(text):
         return {"label": text, "lat": float(m[1]), "lon": float(m[2])}
     hits = _get_json(f"https://nominatim.openstreetmap.org/search?q={quote(text)}&format=jsonv2&limit=1")
     if not hits:
-        raise PlaceNotFound(f"Could not find a place called {text!r}.")
+        raise BadInput(f"Could not find a place called {text!r}.")
     return {"label": hits[0]["display_name"], "lat": float(hits[0]["lat"]), "lon": float(hits[0]["lon"])}
 
 
 @_boundary
-def get_routes(origin, destination, load_lb, depart):
+def get_routes(origin, destination, load_lb, depart, here_key):
     """Return [{geometry: [[lon, lat], ...], distance_mi, stretches, profile}] in router order.
 
     stretches is [(first geometry index, seconds, is_ferry), ...] in route order; each runs to the next one's
     index, the last to the end of the geometry.
     """
     gross_kg = (TARE_LB + load_lb) / LB_PER_KG
-    if settings.HERE_API_KEY:
-        return _here_routes(origin, destination, gross_kg, depart)
+    if here_key:
+        return _here_routes(origin, destination, gross_kg, depart, here_key)
     try:
         return _valhalla_routes(origin, destination, gross_kg)
     except HTTPError as e:
@@ -112,18 +111,18 @@ def _osrm_routes(origin, destination):
     return routes
 
 
-def _here_routes(origin, destination, gross_kg, depart):
+def _here_routes(origin, destination, gross_kg, depart, here_key):
     url = "https://router.hereapi.com/v8/routes?" + urlencode({
         "transportMode": "truck", "alternatives": 2, "return": "polyline,summary",
         "spans": "duration,speedLimit", "vehicle[grossWeight]": round(gross_kg),
         "departureTime": depart.isoformat(timespec="seconds"),
         "origin": f"{origin['lat']},{origin['lon']}", "destination": f"{destination['lat']},{destination['lon']}",
-        "apiKey": settings.HERE_API_KEY})
+        "apiKey": here_key})
     try:
         data = _get_json(url)
     except HTTPError as e:
         if e.code in (401, 403):
-            raise ProviderError("HERE rejected the API key in backend/.env.") from None
+            raise BadInput("HERE rejected the API key.") from None
         raise
     routes = []
     for r in data["routes"][:3]:

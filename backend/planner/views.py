@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import UTC, datetime, timedelta
 
 from django.http import JsonResponse
@@ -6,6 +7,8 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from . import core, providers
+
+HERE_KEY = re.compile(r"[A-Za-z0-9_-]{20,128}")
 
 
 def _error(message, status=400):
@@ -40,12 +43,15 @@ def plan(request):
     interval = body.get("interval_mi")
     if isinstance(interval, bool) or interval not in (10, 25, 50):
         return _error("interval_mi must be 10, 25 or 50.")
+    here_key = request.headers.get("X-Here-Api-Key", "").strip()
+    if here_key and not HERE_KEY.fullmatch(here_key):
+        return _error("The HERE API key should be 20 to 128 letters, digits, '-' or '_'.")
 
     try:
         start = providers.geocode(origin.strip())
         end = providers.geocode(destination.strip())
-        result = core.plan(providers.get_routes(start, end, load, depart), depart, load, interval, providers.get_weather)
-    except providers.PlaceNotFound as e:
+        result = core.plan(providers.get_routes(start, end, load, depart, here_key), depart, load, interval, providers.get_weather)
+    except providers.BadInput as e:
         return _error(str(e))
     except providers.ProviderError as e:
         return _error(f"Upstream service failed: {e}", status=502)
